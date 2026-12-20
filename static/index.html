@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Veerendra S R — Portfolio</title>
+  <meta
+    name="description"
+    content="Personal portfolio of Veerendra S R, B.Tech AI & Data Science student at UVCE, Bengaluru."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="/" class="brand" aria-label="Home">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>veerendra.sr</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#projects" class="nav-link nav-link-section">Projects</a>
+        <a href="#skills" class="nav-link nav-link-section">Skills</a>
+        <a href="#achievements" class="nav-link nav-link-section">Achievements</a>
+        <a href="/admin" class="nav-link nav-link-admin">/admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <!-- Error State (hidden unless API fails) -->
+      <div id="portfolio-error" class="feedback-banner feedback-error" role="alert" hidden>
+        <span id="portfolio-error-text">Could not load portfolio data from the server.</span>
+        <button id="retry-btn" type="button" class="btn btn-sm">Retry</button>
+      </div>
+
+      <!-- Hero Bento Card -->
+      <section class="section" aria-label="Introduction">
+        <div class="card hero-card">
+          <div class="hero-top">
+            <span class="status-badge">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="hero-availability">Loading status…</span>
+            </span>
+            <span id="hero-location" class="location-label">Bengaluru, India</span>
+          </div>
+
+          <h1 id="hero-name" class="hero-name">Veerendra S R</h1>
+          <p id="hero-title" class="hero-title">B.Tech AI &amp; Data Science Student @ UVCE, Bengaluru</p>
+          <p id="hero-bio" class="hero-bio">
+            Building AI-powered web apps, exploring Python &amp; FastAPI, and tinkering with electronics hardware and 3D design.
+          </p>
+
+          <div id="hero-socials" class="hero-actions" aria-label="Social links"></div>
+        </div>
+      </section>
+
+      <!-- Projects Section -->
+      <section id="projects" class="section" aria-labelledby="projects-heading">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-index">01</span>
+            <h2 id="projects-heading" class="section-title">Selected Projects</h2>
+          </div>
+          <span id="projects-count" class="section-meta">—</span>
+        </div>
+
+        <div id="projects-grid" class="projects-grid">
+          <div class="card">
+            <div class="skeleton" style="height: 18px; width: 35%; margin-bottom: 14px;"></div>
+            <div class="skeleton" style="height: 22px; width: 70%; margin-bottom: 10px;"></div>
+            <div class="skeleton" style="height: 44px; width: 100%;"></div>
+          </div>
+          <div class="card">
+            <div class="skeleton" style="height: 18px; width: 35%; margin-bottom: 14px;"></div>
+            <div class="skeleton" style="height: 22px; width: 65%; margin-bottom: 10px;"></div>
+            <div class="skeleton" style="height: 44px; width: 100%;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Skills Section -->
+      <section id="skills" class="section" aria-labelledby="skills-heading">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-index">02</span>
+            <h2 id="skills-heading" class="section-title">Skills &amp; Toolkit</h2>
+          </div>
+          <span id="skills-count" class="section-meta">—</span>
+        </div>
+
+        <div id="skills-grid" class="skills-grid">
+          <div class="card">
+            <div class="skeleton" style="height: 16px; width: 40%; margin-bottom: 16px;"></div>
+            <div class="skeleton" style="height: 30px; width: 85%;"></div>
+          </div>
+          <div class="card">
+            <div class="skeleton" style="height: 16px; width: 40%; margin-bottom: 16px;"></div>
+            <div class="skeleton" style="height: 30px; width: 80%;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Achievements Section -->
+      <section id="achievements" class="section" aria-labelledby="achievements-heading">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-index">03</span>
+            <h2 id="achievements-heading" class="section-title">Achievements &amp; Learning</h2>
+          </div>
+          <span id="achievements-count" class="section-meta">—</span>
+        </div>
+
+        <div id="achievements-list" class="achievements-list">
+          <div class="card">
+            <div class="skeleton" style="height: 18px; width: 55%; margin-bottom: 10px;"></div>
+            <div class="skeleton" style="height: 14px; width: 80%;"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span id="footer-copy">© 2026 Veerendra S R</span>
+      <div class="footer-links">
+        <span>FastAPI · Vanilla JS</span>
+        <a href="/admin">Manage Portfolio (/admin) →</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/background.js"></script>
+  <script src="/static/portfolio.js"></script>
+</body>
+</html>
