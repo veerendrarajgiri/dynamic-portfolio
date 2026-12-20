@@ -8,6 +8,16 @@
     name="description"
     content="Personal portfolio of Veerendra S R, B.Tech AI & Data Science student at UVCE, Bengaluru."
   />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("portfolio-theme");
+        if (t === "light" || t === "dark") {
+          document.documentElement.setAttribute("data-theme", t);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -18,6 +28,7 @@
 </head>
 <body>
   <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
   <header class="navbar">
     <div class="container navbar-inner">
       <a href="/" class="brand" aria-label="Home">
@@ -29,7 +40,9 @@
         <a href="#projects" class="nav-link nav-link-section">Projects</a>
         <a href="#skills" class="nav-link nav-link-section">Skills</a>
         <a href="#achievements" class="nav-link nav-link-section">Achievements</a>
+        <a href="#contact" class="nav-link nav-link-section">Contact</a>
         <a href="/admin" class="nav-link nav-link-admin">/admin</a>
+        <button id="theme-toggle" type="button" class="theme-toggle" aria-label="Switch to light mode" title="Switch to light mode"></button>
       </nav>
     </div>
   </header>
@@ -43,8 +56,8 @@
       </div>
 
       <!-- Hero Bento Card -->
-      <section class="section" aria-label="Introduction">
-        <div class="card hero-card">
+      <section class="section hero-section" aria-label="Introduction">
+        <div class="card hero-card reveal-left">
           <div class="hero-top">
             <span class="status-badge">
               <span class="status-dot" aria-hidden="true"></span>
@@ -66,7 +79,7 @@
       <!-- Projects Section -->
       <section id="projects" class="section" aria-labelledby="projects-heading">
         <div class="section-header">
-          <div class="section-title-group">
+          <div class="section-title-group reveal-heading">
             <span class="section-index">01</span>
             <h2 id="projects-heading" class="section-title">Selected Projects</h2>
           </div>
@@ -90,7 +103,7 @@
       <!-- Skills Section -->
       <section id="skills" class="section" aria-labelledby="skills-heading">
         <div class="section-header">
-          <div class="section-title-group">
+          <div class="section-title-group reveal-heading">
             <span class="section-index">02</span>
             <h2 id="skills-heading" class="section-title">Skills &amp; Toolkit</h2>
           </div>
@@ -112,7 +125,7 @@
       <!-- Achievements Section -->
       <section id="achievements" class="section" aria-labelledby="achievements-heading">
         <div class="section-header">
-          <div class="section-title-group">
+          <div class="section-title-group reveal-heading">
             <span class="section-index">03</span>
             <h2 id="achievements-heading" class="section-title">Achievements &amp; Learning</h2>
           </div>
@@ -124,6 +137,86 @@
             <div class="skeleton" style="height: 18px; width: 55%; margin-bottom: 10px;"></div>
             <div class="skeleton" style="height: 14px; width: 80%;"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- Contact / Get in Touch Section -->
+      <section id="contact" class="section" aria-labelledby="contact-heading">
+        <div class="section-header">
+          <div class="section-title-group reveal-heading">
+            <span class="section-index">04</span>
+            <h2 id="contact-heading" class="section-title">Get in Touch</h2>
+          </div>
+          <span class="section-meta">Direct inbox</span>
+        </div>
+
+        <div class="card card-interactive contact-card reveal-right">
+          <div class="contact-intro">
+            <h3 class="contact-headline">Let's build something together.</h3>
+            <p class="contact-copy">
+              Have a project idea, internship opportunity, or question about my work? Send a quick message and it will land straight in my admin inbox.
+            </p>
+            <div class="contact-meta">
+              <span class="badge badge-accent">Fast response</span>
+              <span class="badge">UVCE · Bengaluru</span>
+            </div>
+          </div>
+
+          <form id="contact-form" class="form-stack" novalidate>
+            <div id="contact-error" class="form-error" role="alert" hidden></div>
+            <div id="contact-success" class="contact-success" role="status" aria-live="polite" hidden></div>
+
+            <div class="form-row-2">
+              <div class="field">
+                <label class="field-label" for="contact-name">
+                  <span>Name</span>
+                  <span class="field-required">*</span>
+                </label>
+                <input
+                  id="contact-name"
+                  class="input"
+                  type="text"
+                  maxlength="100"
+                  placeholder="Your name"
+                  required
+                />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="contact-email">
+                  <span>Email</span>
+                  <span class="field-required">*</span>
+                </label>
+                <input
+                  id="contact-email"
+                  class="input mono"
+                  type="email"
+                  maxlength="200"
+                  placeholder="you@example.com"
+                  required
+                />
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="contact-message">
+                <span>Message</span>
+                <span class="mono">optional</span>
+              </label>
+              <textarea
+                id="contact-message"
+                class="textarea"
+                maxlength="1000"
+                placeholder="Write a short note about what you'd like to discuss…"
+              ></textarea>
+            </div>
+
+            <div class="form-actions">
+              <button id="contact-submit-btn" type="submit" class="btn btn-primary">
+                Send Message
+              </button>
+            </div>
+          </form>
         </div>
       </section>
     </div>
@@ -139,6 +232,7 @@
     </div>
   </footer>
 
+  <script src="/static/theme.js"></script>
   <script src="/static/background.js"></script>
   <script src="/static/portfolio.js"></script>
 </body>

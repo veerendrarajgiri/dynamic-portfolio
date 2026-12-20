@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
+import secrets
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -14,6 +17,9 @@ from pydantic import BaseModel, Field, field_validator
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
+
+# Configure ADMIN_PASSWORD via environment variable (defaults to admin123 for local testing)
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
 
 
 # ---------------------------------------------------------------------------
@@ -40,20 +46,38 @@ def _validate_optional_url(value: Optional[str]) -> Optional[str]:
     return cleaned
 
 
+def _validate_email(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned or "@" not in cleaned or "." not in cleaned.split("@")[-1] or " " in cleaned:
+        raise ValueError("Please provide a valid email address.")
+    return cleaned
+
+
 def _validate_optional_email(value: Optional[str]) -> Optional[str]:
     if value is None:
         return None
     cleaned = value.strip()
     if not cleaned:
         return None
-    if "@" not in cleaned or "." not in cleaned.split("@")[-1] or " " in cleaned:
-        raise ValueError("Please provide a valid email address.")
-    return cleaned
+    return _validate_email(cleaned)
 
 
 # ---------------------------------------------------------------------------
 # Pydantic schemas
 # ---------------------------------------------------------------------------
+
+
+class LoginRequest(BaseModel):
+    password: str = Field(..., min_length=1, max_length=200)
+
+
+class LoginResponse(BaseModel):
+    token: str
+    message: str
+
+
+class MessageResponse(BaseModel):
+    message: str
 
 
 class SocialLinks(BaseModel):
@@ -192,6 +216,43 @@ class Achievement(BaseModel):
     link: Optional[str] = None
 
 
+class ContactRequestCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    email: str = Field(..., min_length=3, max_length=200)
+    message: Optional[str] = Field(default=None, max_length=1000)
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, value: str) -> str:
+        return _require_non_empty(value, "Name")
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, value: str) -> str:
+        return _validate_email(value)
+
+    @field_validator("message")
+    @classmethod
+    def clean_message(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class ContactRequest(BaseModel):
+    id: int
+    name: str
+    email: str
+    message: Optional[str] = None
+    created_at: str
+
+
+class ContactSubmitResponse(BaseModel):
+    message: str
+    request: ContactRequest
+
+
 class PortfolioResponse(BaseModel):
     profile: Profile
     skills: List[Skill]
@@ -227,21 +288,32 @@ def _build_default_store() -> Dict[str, object]:
             },
         },
         "skills": [
+            # Languages
             {"id": 1, "name": "Python", "category": "Languages"},
             {"id": 2, "name": "C", "category": "Languages"},
-            {"id": 3, "name": "HTML", "category": "Web & Backend"},
-            {"id": 4, "name": "CSS", "category": "Web & Backend"},
-            {"id": 5, "name": "JavaScript", "category": "Web & Backend"},
-            {"id": 6, "name": "FastAPI", "category": "Web & Backend"},
-            {"id": 7, "name": "Streamlit", "category": "Web & Backend"},
-            {"id": 8, "name": "Git/GitHub", "category": "Tools"},
-            {"id": 9, "name": "PyCharm", "category": "Tools"},
-            {"id": 10, "name": "Onshape (3D Design)", "category": "Hardware & 3D"},
-            {"id": 11, "name": "Bambu Lab Studio", "category": "Hardware & 3D"},
+            {"id": 3, "name": "JavaScript", "category": "Languages"},
+            # Frontend
+            {"id": 4, "name": "HTML & CSS", "category": "Frontend"},
+            {"id": 5, "name": "Streamlit", "category": "Frontend"},
+            # Backend & APIs
+            {"id": 6, "name": "FastAPI", "category": "Backend & APIs"},
+            {"id": 7, "name": "REST API Design", "category": "Backend & APIs"},
+            {"id": 8, "name": "Authentication & Rate Limiting", "category": "Backend & APIs"},
+            # AI & Data
+            {"id": 9, "name": "Prompt Engineering", "category": "AI & Data"},
+            {"id": 10, "name": "LLM & Vision API Integration", "category": "AI & Data"},
+            # Security
+            {"id": 11, "name": "Prompt-Injection Defense", "category": "Security"},
+            # Tools & DevOps
+            {"id": 12, "name": "Git & GitHub", "category": "Tools & DevOps"},
+            {"id": 13, "name": "Render Deployment", "category": "Tools & DevOps"},
+            # Hardware & Design
+            {"id": 14, "name": "Onshape 3D Design", "category": "Hardware & Design"},
+            {"id": 15, "name": "Bambu Lab Studio", "category": "Hardware & Design"},
             {
-                "id": 12,
+                "id": 16,
                 "name": "Electronics & Breadboard Prototyping",
-                "category": "Hardware & 3D",
+                "category": "Hardware & Design",
             },
         ],
         "projects": [
@@ -319,8 +391,38 @@ def _build_default_store() -> Dict[str, object]:
 
 
 portfolio_store: Dict[str, object] = _build_default_store()
+contact_requests: List[dict] = []
+_admin_tokens: Set[str] = set()
+
 _next_project_id: int = max((p["id"] for p in portfolio_store["projects"]), default=0) + 1
 _next_skill_id: int = max((s["id"] for s in portfolio_store["skills"]), default=0) + 1
+_next_contact_id: int = 1
+
+
+# ---------------------------------------------------------------------------
+# Auth & Lookup helpers
+# ---------------------------------------------------------------------------
+
+
+def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
+    if not authorization:
+        return None
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+    return parts[1].strip() or None
+
+
+def require_admin(authorization: Optional[str] = Header(default=None)) -> str:
+    """Protect admin routes with an in-memory Bearer session token."""
+    token = _extract_bearer_token(authorization)
+    if not token or token not in _admin_tokens:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required. Please sign in as admin.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return token
 
 
 def _find_project_index(project_id: int) -> int:
@@ -345,6 +447,16 @@ def _find_skill_index(skill_id: int) -> int:
     )
 
 
+def _find_contact_index(req_id: int) -> int:
+    for index, item in enumerate(contact_requests):
+        if item["id"] == req_id:
+            return index
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"Contact request with id {req_id} not found.",
+    )
+
+
 def _ensure_unique_skill_name(name: str, exclude_id: Optional[int] = None) -> None:
     skills: List[dict] = portfolio_store["skills"]  # type: ignore[assignment]
     target = name.strip().lower()
@@ -364,8 +476,8 @@ def _ensure_unique_skill_name(name: str, exclude_id: Optional[int] = None) -> No
 
 app = FastAPI(
     title="Veerendra S R — Dynamic Portfolio API",
-    description="REST API backing the personal portfolio and integrated admin dashboard.",
-    version="1.0.0",
+    description="REST API backing the personal portfolio and password-protected admin dashboard.",
+    version="2.0.0",
 )
 
 
@@ -387,25 +499,62 @@ async def validation_exception_handler(
 
 
 # ---------------------------------------------------------------------------
-# Portfolio REST API
+# Admin Authentication
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/admin/login", response_model=LoginResponse, tags=["Auth"])
+def admin_login(payload: LoginRequest) -> LoginResponse:
+    """Validate admin password against ADMIN_PASSWORD and issue a session token."""
+    if not secrets.compare_digest(payload.password, ADMIN_PASSWORD):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect password. Please try again.",
+        )
+    token = secrets.token_urlsafe(32)
+    _admin_tokens.add(token)
+    return LoginResponse(token=token, message="Signed in successfully.")
+
+
+@app.post("/api/admin/logout", response_model=MessageResponse, tags=["Auth"])
+def admin_logout(authorization: Optional[str] = Header(default=None)) -> MessageResponse:
+    """Revoke the current admin session token if provided."""
+    token = _extract_bearer_token(authorization)
+    if token:
+        _admin_tokens.discard(token)
+    return MessageResponse(message="Signed out.")
+
+
+@app.get("/api/admin/verify", response_model=MessageResponse, tags=["Auth"])
+def admin_verify(_token: str = Depends(require_admin)) -> MessageResponse:
+    """Verify whether the current Bearer session token is valid."""
+    return MessageResponse(message="Session valid.")
+
+
+# ---------------------------------------------------------------------------
+# Public Portfolio API
 # ---------------------------------------------------------------------------
 
 
 @app.get("/api/portfolio", response_model=PortfolioResponse, tags=["Portfolio"])
 def get_portfolio() -> Dict[str, object]:
-    """Return the complete portfolio snapshot (profile, skills, projects, achievements)."""
+    """Return the complete public portfolio snapshot (profile, skills, projects, achievements)."""
     return portfolio_store
 
 
+# ---------------------------------------------------------------------------
+# Protected Profile, Projects & Skills API
+# ---------------------------------------------------------------------------
+
+
 @app.put("/api/profile", response_model=Profile, tags=["Profile"])
-def update_profile(payload: Profile) -> Dict[str, object]:
-    """Update profile details and social links (GitHub, LinkedIn, Email)."""
+def update_profile(
+    payload: Profile, _token: str = Depends(require_admin)
+) -> Dict[str, object]:
+    """Update profile details and social links (admin-protected)."""
     updated = payload.model_dump()
     portfolio_store["profile"] = updated
     return updated
-
-
-# --- Projects ---
 
 
 @app.post(
@@ -414,8 +563,10 @@ def update_profile(payload: Profile) -> Dict[str, object]:
     status_code=status.HTTP_201_CREATED,
     tags=["Projects"],
 )
-def create_project(payload: ProjectCreate) -> Dict[str, object]:
-    """Add a new project to the in-memory portfolio store."""
+def create_project(
+    payload: ProjectCreate, _token: str = Depends(require_admin)
+) -> Dict[str, object]:
+    """Add a new project (admin-protected)."""
     global _next_project_id
     project = {"id": _next_project_id, **payload.model_dump()}
     _next_project_id += 1
@@ -425,8 +576,12 @@ def create_project(payload: ProjectCreate) -> Dict[str, object]:
 
 
 @app.put("/api/projects/{project_id}", response_model=Project, tags=["Projects"])
-def update_project(project_id: int, payload: ProjectUpdate) -> Dict[str, object]:
-    """Update an existing project by ID."""
+def update_project(
+    project_id: int,
+    payload: ProjectUpdate,
+    _token: str = Depends(require_admin),
+) -> Dict[str, object]:
+    """Update an existing project by ID (admin-protected)."""
     index = _find_project_index(project_id)
     updated = {"id": project_id, **payload.model_dump()}
     projects: List[dict] = portfolio_store["projects"]  # type: ignore[assignment]
@@ -435,8 +590,10 @@ def update_project(project_id: int, payload: ProjectUpdate) -> Dict[str, object]
 
 
 @app.delete("/api/projects/{project_id}", response_model=DeleteResponse, tags=["Projects"])
-def delete_project(project_id: int) -> DeleteResponse:
-    """Delete an existing project by ID."""
+def delete_project(
+    project_id: int, _token: str = Depends(require_admin)
+) -> DeleteResponse:
+    """Delete an existing project by ID (admin-protected)."""
     index = _find_project_index(project_id)
     projects: List[dict] = portfolio_store["projects"]  # type: ignore[assignment]
     removed = projects.pop(index)
@@ -446,17 +603,16 @@ def delete_project(project_id: int) -> DeleteResponse:
     )
 
 
-# --- Skills ---
-
-
 @app.post(
     "/api/skills",
     response_model=Skill,
     status_code=status.HTTP_201_CREATED,
     tags=["Skills"],
 )
-def create_skill(payload: SkillCreate) -> Dict[str, object]:
-    """Add a new skill to the in-memory portfolio store."""
+def create_skill(
+    payload: SkillCreate, _token: str = Depends(require_admin)
+) -> Dict[str, object]:
+    """Add a new skill with name and category (admin-protected)."""
     global _next_skill_id
     _ensure_unique_skill_name(payload.name)
     skill = {"id": _next_skill_id, **payload.model_dump()}
@@ -467,8 +623,12 @@ def create_skill(payload: SkillCreate) -> Dict[str, object]:
 
 
 @app.put("/api/skills/{skill_id}", response_model=Skill, tags=["Skills"])
-def update_skill(skill_id: int, payload: SkillUpdate) -> Dict[str, object]:
-    """Update an existing skill by ID."""
+def update_skill(
+    skill_id: int,
+    payload: SkillUpdate,
+    _token: str = Depends(require_admin),
+) -> Dict[str, object]:
+    """Update an existing skill by ID (admin-protected)."""
     index = _find_skill_index(skill_id)
     _ensure_unique_skill_name(payload.name, exclude_id=skill_id)
     updated = {"id": skill_id, **payload.model_dump()}
@@ -478,14 +638,64 @@ def update_skill(skill_id: int, payload: SkillUpdate) -> Dict[str, object]:
 
 
 @app.delete("/api/skills/{skill_id}", response_model=DeleteResponse, tags=["Skills"])
-def delete_skill(skill_id: int) -> DeleteResponse:
-    """Delete an existing skill by ID."""
+def delete_skill(
+    skill_id: int, _token: str = Depends(require_admin)
+) -> DeleteResponse:
+    """Delete an existing skill by ID (admin-protected)."""
     index = _find_skill_index(skill_id)
     skills: List[dict] = portfolio_store["skills"]  # type: ignore[assignment]
     removed = skills.pop(index)
     return DeleteResponse(
         message=f"Deleted skill '{removed['name']}'.",
         deleted_id=skill_id,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Contact Form / Requests Inbox API
+# ---------------------------------------------------------------------------
+
+
+@app.post(
+    "/api/contact",
+    response_model=ContactSubmitResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Contact"],
+)
+def submit_contact_request(payload: ContactRequestCreate) -> ContactSubmitResponse:
+    """Public endpoint to submit a 'Get in Touch' contact request."""
+    global _next_contact_id
+    entry = {
+        "id": _next_contact_id,
+        "name": payload.name,
+        "email": payload.email,
+        "message": payload.message,
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    _next_contact_id += 1
+    contact_requests.append(entry)
+    return ContactSubmitResponse(
+        message="Thanks for reaching out! Your message has been sent.",
+        request=ContactRequest(**entry),
+    )
+
+
+@app.get("/api/contact", response_model=List[ContactRequest], tags=["Contact"])
+def list_contact_requests(_token: str = Depends(require_admin)) -> List[dict]:
+    """Return all submitted contact requests (newest first, admin-protected)."""
+    return list(reversed(contact_requests))
+
+
+@app.delete("/api/contact/{req_id}", response_model=DeleteResponse, tags=["Contact"])
+def delete_contact_request(
+    req_id: int, _token: str = Depends(require_admin)
+) -> DeleteResponse:
+    """Dismiss/delete a submitted contact request (admin-protected)."""
+    index = _find_contact_index(req_id)
+    removed = contact_requests.pop(index)
+    return DeleteResponse(
+        message=f"Deleted request from '{removed['name']}'.",
+        deleted_id=req_id,
     )
 
 

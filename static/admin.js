@@ -1,22 +1,31 @@
-/* Admin Dashboard controller — CRUD operations against FastAPI REST endpoints */
+/* Admin Dashboard controller — Bearer auth, CRUD for projects/skills/profile,
+   and incoming Contact Requests inbox */
 
 (function () {
   "use strict";
 
+  const TOKEN_KEY = "admin_session_token";
+
   const state = {
+    token: null,
     portfolio: null,
+    requests: [],
     editingProjectId: null,
     editingSkillId: null,
     confirmDeleteProjectId: null,
     confirmDeleteSkillId: null,
+    confirmDeleteRequestId: null,
     feedbackTimer: null,
   };
 
   const CATEGORY_ORDER = [
     "Languages",
-    "Web & Backend",
-    "Tools",
-    "Hardware & 3D",
+    "Frontend",
+    "Backend & APIs",
+    "AI & Data",
+    "Security",
+    "Tools & DevOps",
+    "Hardware & Design",
   ];
 
   function escapeHtml(value) {
@@ -28,13 +37,24 @@
       .replace(/'/g, "&#39;");
   }
 
+  function formatTimestamp(iso) {
+    if (!iso) return "";
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return iso;
+    return parsed.toLocaleString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
   function showBanner(message, type = "success") {
     const banner = document.getElementById("feedback-banner");
     const text = document.getElementById("feedback-text");
 
-    if (state.feedbackTimer) {
-      clearTimeout(state.feedbackTimer);
-    }
+    if (state.feedbackTimer) clearTimeout(state.feedbackTimer);
 
     banner.className = `feedback-banner ${type === "error" ? "feedback-error" : "feedback-success"}`;
     banner.setAttribute("role", type === "error" ? "alert" : "status");
@@ -59,21 +79,61 @@
     el.hidden = false;
   }
 
+  function saveToken(token) {
+    state.token = token;
+    try {
+      if (token) window.sessionStorage.setItem(TOKEN_KEY, token);
+      else window.sessionStorage.removeItem(TOKEN_KEY);
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  function readSavedToken() {
+    try {
+      return window.sessionStorage.getItem(TOKEN_KEY) || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function showLoginView(message = "") {
+    document.getElementById("login-view").hidden = false;
+    document.getElementById("dashboard-view").hidden = true;
+    setFormError("login-error", message);
+    document.getElementById("login-password").focus();
+  }
+
+  function showDashboardView() {
+    document.getElementById("login-view").hidden = true;
+    document.getElementById("dashboard-view").hidden = false;
+    setFormError("login-error", "");
+  }
+
   async function apiRequest(url, options = {}) {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        Accept: "application/json",
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...(options.headers || {}),
-      },
-    });
+    const headers = {
+      Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.headers || {}),
+    };
+
+    if (state.token && !options.skipAuth) {
+      headers.Authorization = `Bearer ${state.token}`;
+    }
+
+    const response = await fetch(url, { ...options, headers });
 
     let payload = null;
     try {
       payload = await response.json();
     } catch (_) {
       payload = null;
+    }
+
+    if (response.status === 401 && !options.skipAuthRedirect) {
+      saveToken(null);
+      showLoginView("Session expired. Please sign in again.");
+      throw new Error((payload && payload.detail) || "Authentication required.");
     }
 
     if (!response.ok) {
@@ -85,6 +145,61 @@
 
     return payload;
   }
+
+  /* ==========================================================================
+     Login / Logout
+     ========================================================================== */
+
+  document.getElementById("login-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    setFormError("login-error", "");
+
+    const passwordInput = document.getElementById("login-password");
+    const password = passwordInput.value;
+    if (!password) {
+      setFormError("login-error", "Please enter your password.");
+      return;
+    }
+
+    const btn = document.getElementById("login-submit-btn");
+    btn.disabled = true;
+    btn.textContent = "Signing in…";
+
+    try {
+      const data = await apiRequest("/api/admin/login", {
+        method: "POST",
+        body: JSON.stringify({ password }),
+        skipAuth: true,
+        skipAuthRedirect: true,
+      });
+      saveToken(data.token);
+      passwordInput.value = "";
+      showDashboardView();
+      await loadAllData(false);
+    } catch (err) {
+      setFormError("login-error", err.message || "Invalid password.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Sign In";
+    }
+  });
+
+  document.getElementById("logout-btn").addEventListener("click", async () => {
+    try {
+      if (state.token) {
+        await apiRequest("/api/admin/logout", {
+          method: "POST",
+          skipAuthRedirect: true,
+        });
+      }
+    } catch (_) {
+      // Proceed with local sign-out regardless
+    }
+    saveToken(null);
+    state.portfolio = null;
+    state.requests = [];
+    showLoginView("");
+  });
 
   /* ==========================================================================
      Tabs
@@ -114,18 +229,19 @@
      ========================================================================== */
 
   function updateStats() {
-    const data = state.portfolio;
-    if (!data) return;
-
+    const data = state.portfolio || {};
     const projects = data.projects || [];
     const skills = data.skills || [];
-    const categories = new Set(skills.map((s) => s.category || "General"));
+    const reqs = state.requests || [];
 
     document.getElementById("stat-projects").textContent = String(projects.length);
     document.getElementById("stat-skills").textContent = String(skills.length);
-    document.getElementById("stat-categories").textContent = String(categories.size);
+    document.getElementById("stat-requests").textContent = String(reqs.length);
 
-    // Keep category datalist synced with any custom categories
+    const badge = document.getElementById("requests-tab-badge");
+    badge.textContent = reqs.length > 0 ? `(${reqs.length})` : "";
+
+    const categories = new Set(skills.map((s) => s.category || "General"));
     const datalist = document.getElementById("category-options");
     const allCats = new Set([...CATEGORY_ORDER, ...categories]);
     datalist.innerHTML = Array.from(allCats)
@@ -154,7 +270,7 @@
 
         const actionsHtml = isConfirming
           ? `
-            <span class="mono" style="font-size:11.5px; color:#FCA5A5;">Delete?</span>
+            <span class="mono" style="font-size:11.5px; color:var(--danger-text);">Delete?</span>
             <button type="button" class="btn btn-sm btn-danger-solid" data-action="confirm-delete-project" data-id="${project.id}">Confirm</button>
             <button type="button" class="btn btn-sm btn-ghost" data-action="cancel-delete-project">Cancel</button>
           `
@@ -210,9 +326,7 @@
     const grouped = new Map();
     skills.forEach((skill) => {
       const cat = skill.category || "General";
-      if (!grouped.has(cat)) {
-        grouped.set(cat, []);
-      }
+      if (!grouped.has(cat)) grouped.set(cat, []);
       grouped.get(cat).push(skill);
     });
 
@@ -267,6 +381,60 @@
       .join("");
   }
 
+  function renderRequestsList() {
+    const list = document.getElementById("admin-requests-list");
+    const countEl = document.getElementById("requests-list-count");
+    const reqs = state.requests || [];
+
+    countEl.textContent = `${reqs.length} request${reqs.length === 1 ? "" : "s"}`;
+
+    if (reqs.length === 0) {
+      list.innerHTML =
+        '<div class="card state-card"><p>No contact requests yet. Messages submitted via the "Get in Touch" form on <code>/</code> will appear here.</p></div>';
+      return;
+    }
+
+    list.innerHTML = reqs
+      .map((req) => {
+        const isConfirming = state.confirmDeleteRequestId === req.id;
+        const actionsHtml = isConfirming
+          ? `
+            <span class="mono" style="font-size:11.5px; color:var(--danger-text);">Dismiss?</span>
+            <button type="button" class="btn btn-sm btn-danger-solid" data-action="confirm-delete-request" data-id="${req.id}">Confirm</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="cancel-delete-request">Cancel</button>
+          `
+          : `
+            <button type="button" class="btn btn-sm btn-danger" data-action="delete-request" data-id="${req.id}">Delete</button>
+          `;
+
+        return `
+          <div class="request-item">
+            <div class="admin-item-top">
+              <div>
+                <h3 class="admin-item-title">${escapeHtml(req.name)}</h3>
+                <a class="request-email" href="mailto:${escapeHtml(req.email)}">${escapeHtml(req.email)}</a>
+              </div>
+              <span class="admin-item-id">${escapeHtml(formatTimestamp(req.created_at))}</span>
+            </div>
+
+            ${
+              req.message
+                ? `<p class="request-message">${escapeHtml(req.message)}</p>`
+                : '<p class="request-message" style="color:var(--text-dim); font-style:italic;">No message body provided.</p>'
+            }
+
+            <div class="admin-item-footer">
+              <span class="badge">Request #${req.id}</span>
+              <div class="item-actions">
+                ${actionsHtml}
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
   function populateProfileForm() {
     const profile = state.portfolio && state.portfolio.profile;
     if (!profile) return;
@@ -287,6 +455,7 @@
     updateStats();
     renderProjectsList();
     renderSkillsList();
+    renderRequestsList();
     populateProfileForm();
   }
 
@@ -294,16 +463,22 @@
      Load Data
      ========================================================================== */
 
-  async function loadPortfolio(showNotice = false) {
+  async function loadAllData(showNotice = false) {
     try {
-      const data = await apiRequest("/api/portfolio");
-      state.portfolio = data;
+      const [portfolio, requests] = await Promise.all([
+        apiRequest("/api/portfolio", { skipAuth: true, skipAuthRedirect: true }),
+        apiRequest("/api/contact"),
+      ]);
+      state.portfolio = portfolio;
+      state.requests = Array.isArray(requests) ? requests : [];
       renderAll();
       if (showNotice) {
-        showBanner("Portfolio data refreshed from server.", "success");
+        showBanner("Portfolio data and inbox refreshed.", "success");
       }
     } catch (err) {
-      showBanner(`Failed to load portfolio data: ${err.message}`, "error");
+      if (state.token) {
+        showBanner(`Failed to load data: ${err.message}`, "error");
+      }
     }
   }
 
@@ -434,11 +609,8 @@
         const result = await apiRequest(`/api/projects/${id}`, { method: "DELETE" });
         state.portfolio.projects = state.portfolio.projects.filter((p) => p.id !== id);
         state.confirmDeleteProjectId = null;
-        if (state.editingProjectId === id) {
-          resetProjectForm();
-        } else {
-          renderProjectsList();
-        }
+        if (state.editingProjectId === id) resetProjectForm();
+        else renderProjectsList();
         updateStats();
         showBanner(result.message || `Deleted project #${id}.`, "success");
       } catch (err) {
@@ -514,7 +686,7 @@
           body: JSON.stringify({ name, category }),
         });
         state.portfolio.skills.push(created);
-        showBanner(`Added skill "${created.name}" (#${created.id}).`, "success");
+        showBanner(`Added skill "${created.name}".`, "success");
       }
       resetSkillForm();
       updateStats();
@@ -547,13 +719,43 @@
         const result = await apiRequest(`/api/skills/${id}`, { method: "DELETE" });
         state.portfolio.skills = state.portfolio.skills.filter((s) => s.id !== id);
         state.confirmDeleteSkillId = null;
-        if (state.editingSkillId === id) {
-          resetSkillForm();
-        } else {
-          renderSkillsList();
-        }
+        if (state.editingSkillId === id) resetSkillForm();
+        else renderSkillsList();
         updateStats();
         showBanner(result.message || `Deleted skill #${id}.`, "success");
+      } catch (err) {
+        showBanner(`Delete failed: ${err.message}`, "error");
+        button.disabled = false;
+      }
+    }
+  });
+
+  /* ==========================================================================
+     Contact Requests Inbox Delete
+     ========================================================================== */
+
+  document.getElementById("admin-requests-list").addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+
+    const action = button.dataset.action;
+    const id = Number(button.dataset.id);
+
+    if (action === "delete-request") {
+      state.confirmDeleteRequestId = id;
+      renderRequestsList();
+    } else if (action === "cancel-delete-request") {
+      state.confirmDeleteRequestId = null;
+      renderRequestsList();
+    } else if (action === "confirm-delete-request") {
+      button.disabled = true;
+      try {
+        const result = await apiRequest(`/api/contact/${id}`, { method: "DELETE" });
+        state.requests = state.requests.filter((r) => r.id !== id);
+        state.confirmDeleteRequestId = null;
+        renderRequestsList();
+        updateStats();
+        showBanner(result.message || `Deleted request #${id}.`, "success");
       } catch (err) {
         showBanner(`Delete failed: ${err.message}`, "error");
         button.disabled = false;
@@ -614,12 +816,30 @@
     document.getElementById("feedback-banner").hidden = true;
   });
 
-  document.getElementById("refresh-btn").addEventListener("click", () => loadPortfolio(true));
+  document.getElementById("refresh-btn").addEventListener("click", () => loadAllData(true));
 
   const initialHash = window.location.hash.replace("#", "");
-  if (["projects", "skills", "profile"].includes(initialHash)) {
+  if (["projects", "skills", "requests", "profile"].includes(initialHash)) {
     activateTab(initialHash);
   }
 
-  loadPortfolio(false);
+  async function boot() {
+    const saved = readSavedToken();
+    if (!saved) {
+      showLoginView("");
+      return;
+    }
+
+    state.token = saved;
+    try {
+      await apiRequest("/api/admin/verify", { skipAuthRedirect: true });
+      showDashboardView();
+      await loadAllData(false);
+    } catch (_) {
+      saveToken(null);
+      showLoginView("");
+    }
+  }
+
+  boot();
 })();

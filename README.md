@@ -1,6 +1,6 @@
 # Veerendra S R — Dynamic Personal Portfolio & Admin Dashboard
 
-A minimal, responsive personal portfolio website paired with an integrated administrative dashboard. Built with **FastAPI**, **Pydantic**, and vanilla **HTML/CSS/JavaScript**, served from a single origin so both pages run on one URL with zero CORS configuration.
+A minimal, responsive personal portfolio website paired with a **password-protected** administrative dashboard, **Dark / White theme toggle with Sunrise/Sunset transition**, **categorized skill badges**, **scroll-reveal animations**, and a **Get in Touch** contact inbox. Built with **FastAPI**, **Pydantic**, and vanilla **HTML/CSS/JavaScript**, served from a single origin with zero CORS configuration.
 
 ---
 
@@ -8,103 +8,85 @@ A minimal, responsive personal portfolio website paired with an integrated admin
 
 ```text
 veerendra-portfolio/
-├── main.py              # FastAPI app, Pydantic models, in-memory store, REST API & static routes
+├── main.py              # FastAPI app, Bearer token auth, Pydantic models, in-memory store & routes
 ├── requirements.txt     # Python dependencies (fastapi, uvicorn, pydantic)
 ├── render.yaml          # One-click Render Blueprint deployment config
+├── .gitignore           # Excludes caches, virtualenvs, secrets, and IDE files
 ├── README.md            # Project documentation
 └── static/
     ├── index.html       # Public portfolio page (served at /)
-    ├── admin.html       # Admin dashboard (served at /admin)
-    ├── styles.css       # Shared dark-mode Bento Grid design system
-    ├── background.js    # Interactive space canvas (stars, constellations, moon, rocket, asteroids, ripples)
-    ├── portfolio.js     # Live data fetcher & renderer for /
-    └── admin.js         # CRUD controller for /admin
+    ├── admin.html       # Password-protected admin dashboard (served at /admin)
+    ├── styles.css       # Shared Dark/Light CSS variable theme, hero & scroll reveals
+    ├── theme.js         # Sun/Moon theme toggle persisted in localStorage
+    ├── background.js    # Dark: space canvas · Light: daytime sky · Sunrise/Sunset transition
+    ├── portfolio.js     # Live data loader, IntersectionObserver reveals & contact form
+    └── admin.js         # Auth session, CRUD controller & contact requests inbox
 ```
 
 - **Single server, zero CORS issues:** `main.py` mounts `static/` at `/static`, serves `static/index.html` at `/`, and serves `static/admin.html` at `/admin`. All API calls are same-origin (`fetch('/api/...')`).
-- **Single source of truth:** Both `/` and `/admin` read and mutate the same in-memory Python dictionary (`portfolio_store`) in `main.py`.
-- **Input validation:** All request payloads are validated with Pydantic v2 models (non-empty trimmed strings, valid `http://`/`https://` URLs, basic email checks, duplicate skill protection). Validation errors return clear HTTP `400` responses; missing IDs return HTTP `404`.
-- **Interactive API docs:** FastAPI automatically exposes Swagger UI at `/docs` and OpenAPI JSON at `/openapi.json`.
+- **In-memory source of truth:** Profile, projects, skills (`name` & `category`), achievements, contact requests, and admin session tokens all live in memory in `main.py`.
+- **Password-protected `/admin`:** Controlled via the `ADMIN_PASSWORD` environment variable (defaults to `admin123` for local testing). `POST /api/admin/login` issues an in-memory Bearer token required on all mutating endpoints and on the contact requests inbox.
 
 ---
 
-## Design System
+## Design & Interactive Features
 
-- **Palette:** Background `#0A0A0A`, card surface `#141414`, border `#262626`, primary text `#EDEDED`, muted text `#A1A1AA`, accent `#10B981` (emerald green).
-- **Typography:** `Inter` for UI/headings and `JetBrains Mono` for tech tags, badges, and admin labels (via Google Fonts).
-- **Layout:** Responsive Bento Grid (`max-width: 1000px`, `24px` card padding, crisp `1px` borders with subtle hover highlights).
+- **Dark / Light Theme Toggle:** Persisted in `localStorage` (`portfolio-theme`) with a Sun/Moon button in the navbar.
+  - **Dark Mode:** `#0A0A0A` background, frosted dark cards (`rgba(20, 20, 20, 0.78)`), emerald `#10B981` accent, and the full interactive space canvas (3D twinkling starfield, cursor glow + constellation lines, orbiting crescent moon, shooting stars, vector rocket launch, accumulating asteroids with zero-G repel, click-to-ping ripple).
+  - **Light Mode:** Soft airy sky (`#F0F7FF` → `#FFFFFF`), frosted white cards (`rgba(255, 255, 255, 0.78)`), subtle `#DCE6F2` borders, dark slate `#0F172A` text, slow-moving sun with diagonal volumetric light rays, dense layered interactive clouds that part gently around the cursor, and periodic silhouette bird flocks.
+  - **Smooth Sunrise / Sunset Transition:** Toggling between Dark Mode and White Mode animates a ~1.2s horizon wash while the sun rises/sets and stars/moon/clouds cross-fade cleanly.
+- **Categorized Skill Badges:** 16 pre-filled skills organized into 7 clean category cards (`Languages`, `Frontend`, `Backend & APIs`, `AI & Data`, `Security`, `Tools & DevOps`, `Hardware & Design`) displayed as crisp pill badges.
+- **Scroll-Reveal Animations:** `IntersectionObserver` slides cards in alternating left/right and reveals section headings left-to-right (respects `prefers-reduced-motion`).
+- **Get in Touch → Admin Requests Inbox:** Public contact form (`POST /api/contact`) delivers messages directly to the **Requests** tab inside `/admin`.
 
 ---
 
 ## REST API Endpoints
 
-| Method | Endpoint | Description | Success | Error Codes |
-| :--- | :--- | :--- | :---: | :---: |
-| `GET` | `/api/portfolio` | Return profile, skills, projects, and achievements | `200 OK` | — |
-| `PUT` | `/api/profile` | Update profile fields and social links (GitHub, LinkedIn, Email) | `200 OK` | `400` |
-| `POST` | `/api/projects` | Add a new project | `201 Created` | `400` |
-| `PUT` | `/api/projects/{project_id}` | Update an existing project | `200 OK` | `400`, `404` |
-| `DELETE` | `/api/projects/{project_id}` | Delete a project | `200 OK` | `404` |
-| `POST` | `/api/skills` | Add a new skill (rejects duplicates case-insensitively) | `201 Created` | `400` |
-| `PUT` | `/api/skills/{skill_id}` | Update an existing skill | `200 OK` | `400`, `404` |
-| `DELETE` | `/api/skills/{skill_id}` | Delete a skill | `200 OK` | `404` |
-| `GET` | `/health` | Lightweight health check endpoint | `200 OK` | — |
-
-### Example Request Bodies
-
-**Create / Update Project (`POST /api/projects`):**
-```json
-{
-  "title": "Smart Weather Node",
-  "description": "ESP32 sensor node streaming telemetry to a FastAPI dashboard.",
-  "tags": ["Python", "FastAPI", "ESP32"],
-  "link": "https://github.com/veerendrarajgiri",
-  "status": "Prototype",
-  "year": "2026",
-  "featured": false
-}
-```
-
-**Create / Update Skill (`POST /api/skills`):**
-```json
-{
-  "name": "Docker",
-  "category": "Tools"
-}
-```
+| Method | Endpoint | Auth | Description | Success | Error Codes |
+| :--- | :--- | :---: | :--- | :---: | :---: |
+| `GET` | `/api/portfolio` | Public | Return profile, skills, projects, and achievements | `200 OK` | — |
+| `POST` | `/api/contact` | Public | Submit a "Get in Touch" contact request | `201 Created` | `400` |
+| `POST` | `/api/admin/login` | Public | Validate `ADMIN_PASSWORD` and return Bearer token | `200 OK` | `401` |
+| `POST` | `/api/admin/logout` | Optional | Revoke the current Bearer session token | `200 OK` | — |
+| `GET` | `/api/admin/verify` | Bearer | Check whether the current session token is valid | `200 OK` | `401` |
+| `PUT` | `/api/profile` | Bearer | Update profile fields and social links | `200 OK` | `400`, `401` |
+| `POST` | `/api/projects` | Bearer | Add a new project | `201 Created` | `400`, `401` |
+| `PUT` | `/api/projects/{project_id}` | Bearer | Update an existing project | `200 OK` | `400`, `401`, `404` |
+| `DELETE` | `/api/projects/{project_id}` | Bearer | Delete a project | `200 OK` | `401`, `404` |
+| `POST` | `/api/skills` | Bearer | Add a new skill (`name`, `category`) | `201 Created` | `400`, `401` |
+| `PUT` | `/api/skills/{skill_id}` | Bearer | Update an existing skill | `200 OK` | `400`, `401`, `404` |
+| `DELETE` | `/api/skills/{skill_id}` | Bearer | Delete a skill | `200 OK` | `401`, `404` |
+| `GET` | `/api/contact` | Bearer | List all submitted contact requests (newest first) | `200 OK` | `401` |
+| `DELETE` | `/api/contact/{req_id}` | Bearer | Dismiss/delete a contact request | `200 OK` | `401`, `404` |
+| `GET` | `/health` | Public | Lightweight health check endpoint | `200 OK` | — |
 
 ---
 
 ## Local Setup
 
-1. **Navigate to the project folder:**
-   ```bash
-   cd veerendra-portfolio
-   ```
-
-2. **(Recommended) Create and activate a virtual environment:**
-   - **Windows (PowerShell):**
-     ```powershell
-     python -m venv .venv
-     .venv\Scripts\Activate.ps1
-     ```
-   - **macOS / Linux:**
-     ```bash
-     python3 -m venv .venv
-     source .venv/bin/activate
-     ```
-
-3. **Install dependencies:**
+1. **Install dependencies:**
    ```bash
    pip install -r requirements.txt
    ```
 
-4. **Start the development server:**
+2. **(Optional) Set a custom admin password:**
+   - **Windows (PowerShell):**
+     ```powershell
+     $env:ADMIN_PASSWORD = "your-strong-password"
+     ```
+   - **macOS / Linux:**
+     ```bash
+     export ADMIN_PASSWORD="your-strong-password"
+     ```
+   If omitted, the default local fallback password is `admin123`.
+
+3. **Start the server:**
    ```bash
    uvicorn main:app --reload
    ```
 
-5. **Open in your browser:**
+4. **Open in your browser:**
    - Public Portfolio: `http://127.0.0.1:8000/`
    - Admin Dashboard: `http://127.0.0.1:8000/admin`
    - API Docs (Swagger UI): `http://127.0.0.1:8000/docs`
@@ -113,26 +95,17 @@ veerendra-portfolio/
 
 ## Deploying to Render
 
-This repository includes a ready-to-use `render.yaml` Blueprint.
-
-### Option A: Blueprint Deploy
-1. Push this directory to a GitHub repository.
-2. In the [Render Dashboard](https://dashboard.render.com/), click **New → Blueprint** and select your repository.
-3. Render automatically reads `render.yaml` and deploys the web service.
-
-### Option B: Manual Web Service
-1. Click **New → Web Service** and connect your GitHub repository.
-2. Use these settings:
+1. Push this repository to GitHub (`veerendrarajgiri/dynamic-portfolio`).
+2. Create a Web Service on [Render](https://dashboard.render.com/) (or deploy via Blueprint using `render.yaml`):
    - **Runtime:** Python 3
    - **Build Command:** `pip install -r requirements.txt`
    - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
+   - **Environment Variable:** Set `ADMIN_PASSWORD` to a strong secret password.
    - **Plan:** Free
-3. Click **Create Web Service**.
 
 ---
 
 ## Known Limitations
 
-- **Ephemeral In-Memory Storage:** Because there is no database, any projects, skills, or profile edits added via `/admin` live only in process memory. Whenever the server restarts, redeploys, or spins down due to inactivity on Render's free tier, all data resets to the default pre-filled portfolio in `main.py`.
-- **Single-Worker Assumption:** Running multiple Uvicorn workers (`--workers > 1`) would give each worker its own separate in-memory dictionary. Keep a single worker unless backed by a shared database (e.g., SQLite, PostgreSQL, or Redis).
-- **No Authentication on `/admin`:** The admin dashboard is intentionally open for easy demonstration and personal local use. Before using it for a permanent public portfolio, add authentication (such as HTTP Basic Auth, session login, or an API key / token check) to `/admin` and all mutating `/api/*` routes.
+- **Ephemeral In-Memory Storage:** Because there is no database, all projects, skills, profile edits, contact requests, and active admin sessions live only in process memory. When the server restarts, redeploys, or spins down on Render's free tier, all data resets to the default pre-filled portfolio in `main.py` and you will need to sign in again.
+- **Single-Worker Assumption:** Running multiple Uvicorn workers (`--workers > 1`) would isolate memory per worker. Keep a single worker unless backed by a shared database (e.g., PostgreSQL or Redis).

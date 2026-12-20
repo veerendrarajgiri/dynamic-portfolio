@@ -1,4 +1,5 @@
-/* Public portfolio loader — fetches live data from GET /api/portfolio */
+/* Public portfolio loader — fetches live data from GET /api/portfolio,
+   handles scroll-reveal animations and contact form */
 
 (function () {
   "use strict";
@@ -16,10 +17,19 @@
 
   const CATEGORY_ORDER = [
     "Languages",
-    "Web & Backend",
-    "Tools",
-    "Hardware & 3D",
+    "Frontend",
+    "Backend & APIs",
+    "AI & Data",
+    "Security",
+    "Tools & DevOps",
+    "Hardware & Design",
   ];
+
+  const prefersReducedMotion =
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let revealObserver = null;
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -42,6 +52,55 @@
     }
     return null;
   }
+
+  /* ==========================================================================
+     Scroll-Reveal Observer
+     ========================================================================== */
+
+  function ensureRevealObserver() {
+    if (revealObserver) return revealObserver;
+
+    if (prefersReducedMotion || !("IntersectionObserver" in window)) {
+      revealObserver = null;
+      return null;
+    }
+
+    revealObserver = new IntersectionObserver(
+      (entries, observer) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      {
+        threshold: 0.14,
+        rootMargin: "0px 0px -36px 0px",
+      }
+    );
+
+    return revealObserver;
+  }
+
+  function observeReveals(root = document) {
+    const targets = root.querySelectorAll(
+      ".reveal-heading, .reveal-left, .reveal-right"
+    );
+    const observer = ensureRevealObserver();
+
+    targets.forEach((el) => {
+      if (!observer) {
+        el.classList.add("is-visible");
+      } else if (!el.classList.contains("is-visible")) {
+        observer.observe(el);
+      }
+    });
+  }
+
+  /* ==========================================================================
+     Renderers
+     ========================================================================== */
 
   function renderProfile(profile) {
     if (!profile) return;
@@ -89,7 +148,7 @@
       );
     } else {
       items.push(
-        `<a class="btn social-placeholder" href="/admin#profile" title="Add your email in Admin">${ICONS.mail}<span>Add Email</span></a>`
+        `<a class="btn" href="#contact">${ICONS.mail}<span>Contact Me</span></a>`
       );
     }
 
@@ -103,20 +162,22 @@
     if (!Array.isArray(projects) || projects.length === 0) {
       countEl.textContent = "0 projects";
       grid.innerHTML =
-        '<div class="card state-card" style="grid-column: 1 / -1;"><p>No projects listed yet.</p><a class="btn btn-sm" href="/admin">Add project in /admin</a></div>';
+        '<div class="card state-card reveal-left" style="grid-column: 1 / -1;"><p>No projects listed yet.</p><a class="btn btn-sm" href="/admin">Add project in /admin</a></div>';
+      observeReveals(grid);
       return;
     }
 
     countEl.textContent = `${projects.length} project${projects.length === 1 ? "" : "s"}`;
-
-    // Show featured projects first
-    const sorted = [...projects].sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
+    const sorted = [...projects].sort(
+      (a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured))
+    );
 
     grid.innerHTML = sorted
-      .map((project) => {
+      .map((project, idx) => {
         const href = safeUrl(project.link);
         const tags = Array.isArray(project.tags) ? project.tags : [];
         const statusBadgeClass = project.featured ? "badge badge-accent" : "badge";
+        const revealClass = idx % 2 === 0 ? "reveal-left" : "reveal-right";
 
         const tagsHtml = tags.length
           ? `<div class="tags-list">${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>`
@@ -127,7 +188,7 @@
           : '<span class="project-link-muted">Internal / Docs</span>';
 
         return `
-          <article class="card card-interactive project-card${project.featured ? " featured" : ""}">
+          <article class="card card-interactive project-card ${revealClass}${project.featured ? " featured" : ""}" style="transition-delay: ${Math.min(idx * 60, 240)}ms">
             <div>
               <div class="project-meta">
                 <div class="meta-left">
@@ -147,6 +208,8 @@
         `;
       })
       .join("");
+
+    observeReveals(grid);
   }
 
   function renderSkills(skills) {
@@ -156,16 +219,15 @@
     if (!Array.isArray(skills) || skills.length === 0) {
       countEl.textContent = "0 skills";
       grid.innerHTML =
-        '<div class="card state-card" style="grid-column: 1 / -1;"><p>No skills added yet.</p><a class="btn btn-sm" href="/admin">Add skills in /admin</a></div>';
+        '<div class="card state-card reveal-left" style="grid-column: 1 / -1;"><p>No skills added yet.</p><a class="btn btn-sm" href="/admin">Add skills in /admin</a></div>';
+      observeReveals(grid);
       return;
     }
 
     const grouped = new Map();
     skills.forEach((skill) => {
       const cat = skill.category || "General";
-      if (!grouped.has(cat)) {
-        grouped.set(cat, []);
-      }
+      if (!grouped.has(cat)) grouped.set(cat, []);
       grouped.get(cat).push(skill);
     });
 
@@ -181,10 +243,12 @@
     countEl.textContent = `${skills.length} skill${skills.length === 1 ? "" : "s"} · ${categories.length} group${categories.length === 1 ? "" : "s"}`;
 
     grid.innerHTML = categories
-      .map((category) => {
+      .map((category, idx) => {
         const items = grouped.get(category);
+        const revealClass = idx % 2 === 0 ? "reveal-left" : "reveal-right";
+
         return `
-          <div class="card card-interactive">
+          <div class="card card-interactive skill-card ${revealClass}" style="transition-delay: ${Math.min(idx * 55, 220)}ms">
             <div class="skill-group-header">
               <h3 class="skill-group-title">${escapeHtml(category)}</h3>
               <span class="skill-group-count">${items.length}</span>
@@ -196,6 +260,8 @@
         `;
       })
       .join("");
+
+    observeReveals(grid);
   }
 
   function renderAchievements(achievements) {
@@ -205,21 +271,23 @@
     if (!Array.isArray(achievements) || achievements.length === 0) {
       countEl.textContent = "0 entries";
       list.innerHTML =
-        '<div class="card state-card"><p>No achievements recorded yet.</p></div>';
+        '<div class="card state-card reveal-left"><p>No achievements recorded yet.</p></div>';
+      observeReveals(list);
       return;
     }
 
     countEl.textContent = `${achievements.length} highlight${achievements.length === 1 ? "" : "s"}`;
 
     list.innerHTML = achievements
-      .map((item) => {
+      .map((item, idx) => {
         const href = safeUrl(item.link);
+        const revealClass = idx % 2 === 0 ? "reveal-left" : "reveal-right";
         const orgHtml = href
           ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.organization)} ↗</a>`
           : escapeHtml(item.organization);
 
         return `
-          <article class="card card-interactive achievement-card">
+          <article class="card card-interactive achievement-card ${revealClass}" style="transition-delay: ${Math.min(idx * 65, 240)}ms">
             <div class="achievement-main">
               <div class="achievement-header">
                 <h3 class="achievement-title">${escapeHtml(item.title)}</h3>
@@ -235,7 +303,78 @@
         `;
       })
       .join("");
+
+    observeReveals(list);
   }
+
+  /* ==========================================================================
+     Get in Touch Contact Form
+     ========================================================================== */
+
+  function setupContactForm() {
+    const form = document.getElementById("contact-form");
+    const errorEl = document.getElementById("contact-error");
+    const successEl = document.getElementById("contact-success");
+    const submitBtn = document.getElementById("contact-submit-btn");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      errorEl.hidden = true;
+      successEl.hidden = true;
+
+      const name = document.getElementById("contact-name").value.trim();
+      const email = document.getElementById("contact-email").value.trim();
+      const message = document.getElementById("contact-message").value.trim();
+
+      if (!name || !email) {
+        errorEl.textContent = "Please enter both your name and email address.";
+        errorEl.hidden = false;
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Sending…";
+
+      try {
+        const response = await fetch("/api/contact", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ name, email, message: message || null }),
+        });
+
+        let payload = null;
+        try {
+          payload = await response.json();
+        } catch (_) {
+          payload = null;
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            (payload && payload.detail) || `Failed with HTTP ${response.status}`
+          );
+        }
+
+        form.reset();
+        successEl.textContent =
+          (payload && payload.message) || "Thanks! Your message has been sent.";
+        successEl.hidden = false;
+      } catch (err) {
+        errorEl.textContent = err.message || "Could not send message. Please try again.";
+        errorEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Send Message";
+      }
+    });
+  }
+
+  /* ==========================================================================
+     Load Portfolio
+     ========================================================================== */
 
   async function loadPortfolio() {
     const errorBox = document.getElementById("portfolio-error");
@@ -261,5 +400,7 @@
   }
 
   document.getElementById("retry-btn").addEventListener("click", loadPortfolio);
+  observeReveals(document);
+  setupContactForm();
   loadPortfolio();
 })();

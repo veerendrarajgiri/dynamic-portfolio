@@ -4,6 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin Dashboard — Veerendra S R</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("portfolio-theme");
+        if (t === "light" || t === "dark") {
+          document.documentElement.setAttribute("data-theme", t);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -14,6 +24,7 @@
 </head>
 <body>
   <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
   <header class="navbar">
     <div class="container navbar-inner">
       <a href="/admin" class="brand" aria-label="Admin Dashboard">
@@ -24,368 +35,437 @@
 
       <nav class="nav-links" aria-label="Admin navigation">
         <a href="/" class="nav-link nav-link-admin">← Back to Portfolio</a>
+        <button id="theme-toggle" type="button" class="theme-toggle" aria-label="Switch to light mode" title="Switch to light mode"></button>
       </nav>
     </div>
   </header>
 
   <main>
     <div class="container">
-      <div class="admin-header">
-        <div>
-          <div class="admin-title-row">
-            <h1 class="admin-title">Portfolio Control Panel</h1>
-            <span class="badge">REST API</span>
-          </div>
-          <p class="admin-subtitle">
-            Add, edit, and remove projects, skills, and profile links live.
+      <!-- Sign-In Gate -->
+      <section id="login-view" class="login-shell" aria-label="Admin Sign In">
+        <div class="card login-card">
+          <span class="badge badge-accent">PROTECTED ROUTE</span>
+          <h1 class="login-title">Admin Sign In</h1>
+          <p class="login-subtitle">
+            Enter your admin password to manage projects, skills, profile links, and contact requests.
           </p>
-        </div>
 
-        <button id="refresh-btn" type="button" class="btn btn-sm">Refresh Data</button>
-      </div>
+          <form id="login-form" class="form-stack" novalidate>
+            <div id="login-error" class="form-error" role="alert" hidden></div>
 
-      <!-- Summary Bento Stats -->
-      <section class="stats-grid" aria-label="Portfolio summary">
-        <div class="card stat-card">
-          <div class="stat-label">Projects</div>
-          <div id="stat-projects" class="stat-value">—</div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-label">Skills</div>
-          <div id="stat-skills" class="stat-value">—</div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-label">Categories</div>
-          <div id="stat-categories" class="stat-value">—</div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-label">Data Store</div>
-          <div class="stat-value stat-value-mono">in-memory</div>
+            <div class="field">
+              <label class="field-label" for="login-password">
+                <span>Password</span>
+                <span class="field-required">*</span>
+              </label>
+              <input
+                id="login-password"
+                class="input mono"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Enter admin password"
+                required
+              />
+            </div>
+
+            <div class="form-actions">
+              <button id="login-submit-btn" type="submit" class="btn btn-primary" style="width: 100%;">
+                Sign In
+              </button>
+            </div>
+          </form>
+
+          <div style="margin-top: 18px; text-align: center;">
+            <a href="/" class="mono" style="font-size: 12px; color: var(--text-dim);">← Return to Public Portfolio</a>
+          </div>
         </div>
       </section>
 
-      <!-- Global Feedback Banner -->
-      <div id="feedback-banner" class="feedback-banner" role="status" aria-live="polite" hidden>
-        <span id="feedback-text"></span>
-        <button id="feedback-dismiss" type="button" class="feedback-dismiss" aria-label="Dismiss message">✕</button>
-      </div>
+      <!-- Authenticated Dashboard View -->
+      <div id="dashboard-view" hidden>
+        <div class="admin-header">
+          <div>
+            <div class="admin-title-row">
+              <h1 class="admin-title">Portfolio Control Panel</h1>
+              <span class="badge">REST API</span>
+            </div>
+            <p class="admin-subtitle">
+              Add, edit, and remove projects, skills, profile links, and incoming contact requests live.
+            </p>
+          </div>
 
-      <!-- Section Tabs -->
-      <div class="tabs-bar" role="tablist" aria-label="Manage sections">
-        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="projects">
-          Projects
-        </button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="skills">
-          Skills
-        </button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="profile">
-          Profile &amp; Socials
-        </button>
-      </div>
+          <div class="admin-header-actions">
+            <button id="refresh-btn" type="button" class="btn btn-sm">Refresh Data</button>
+            <button id="logout-btn" type="button" class="btn btn-sm btn-danger">Logout</button>
+          </div>
+        </div>
 
-      <!-- Projects Panel -->
-      <section id="panel-projects" class="admin-panel" role="tabpanel" aria-label="Manage projects">
-        <div class="admin-grid">
-          <!-- Add / Edit Project Form -->
-          <div class="card">
-            <div class="panel-heading">
-              <h2 id="project-form-heading" class="panel-title">Add Project</h2>
-              <span id="project-form-mode" class="panel-badge">POST /api/projects</span>
+        <!-- Summary Bento Stats -->
+        <section class="stats-grid" aria-label="Portfolio summary">
+          <div class="card stat-card">
+            <div class="stat-label">Projects</div>
+            <div id="stat-projects" class="stat-value">—</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Skills</div>
+            <div id="stat-skills" class="stat-value">—</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Requests</div>
+            <div id="stat-requests" class="stat-value">—</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Data Store</div>
+            <div class="stat-value stat-value-mono">in-memory</div>
+          </div>
+        </section>
+
+        <!-- Global Feedback Banner -->
+        <div id="feedback-banner" class="feedback-banner" role="status" aria-live="polite" hidden>
+          <span id="feedback-text"></span>
+          <button id="feedback-dismiss" type="button" class="feedback-dismiss" aria-label="Dismiss message">✕</button>
+        </div>
+
+        <!-- Section Tabs -->
+        <div class="tabs-bar" role="tablist" aria-label="Manage sections">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="projects">
+            Projects
+          </button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="skills">
+            Skills
+          </button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="requests">
+            Requests <span id="requests-tab-badge"></span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="profile">
+            Profile &amp; Socials
+          </button>
+        </div>
+
+        <!-- Projects Panel -->
+        <section id="panel-projects" class="admin-panel" role="tabpanel" aria-label="Manage projects">
+          <div class="admin-grid">
+            <!-- Add / Edit Project Form -->
+            <div class="card">
+              <div class="panel-heading">
+                <h2 id="project-form-heading" class="panel-title">Add Project</h2>
+                <span id="project-form-mode" class="panel-badge">POST /api/projects</span>
+              </div>
+
+              <form id="project-form" class="form-stack" novalidate>
+                <div id="project-form-error" class="form-error" role="alert" hidden></div>
+
+                <div class="field">
+                  <label class="field-label" for="proj-title">
+                    <span>Title</span>
+                    <span class="field-required">*</span>
+                  </label>
+                  <input
+                    id="proj-title"
+                    class="input"
+                    type="text"
+                    maxlength="120"
+                    placeholder="e.g. Smart Traffic Signal Controller"
+                    required
+                  />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="proj-description">
+                    <span>Description</span>
+                    <span class="field-required">*</span>
+                  </label>
+                  <textarea
+                    id="proj-description"
+                    class="textarea"
+                    maxlength="800"
+                    placeholder="What does this project do and how was it built?"
+                    required
+                  ></textarea>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="proj-tags">
+                    <span>Tech Tags</span>
+                    <span class="mono">comma-separated</span>
+                  </label>
+                  <input
+                    id="proj-tags"
+                    class="input mono"
+                    type="text"
+                    placeholder="Python, FastAPI, Streamlit"
+                  />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="proj-link">
+                    <span>Live / Repo URL</span>
+                    <span class="mono">optional</span>
+                  </label>
+                  <input
+                    id="proj-link"
+                    class="input mono"
+                    type="url"
+                    maxlength="400"
+                    placeholder="https://..."
+                  />
+                </div>
+
+                <div class="form-row-2">
+                  <div class="field">
+                    <label class="field-label" for="proj-status">Status</label>
+                    <input
+                      id="proj-status"
+                      class="input"
+                      type="text"
+                      maxlength="40"
+                      list="status-options"
+                      placeholder="Completed"
+                      value="Completed"
+                    />
+                    <datalist id="status-options">
+                      <option value="Deployed"></option>
+                      <option value="Prototype"></option>
+                      <option value="Report"></option>
+                      <option value="In Progress"></option>
+                      <option value="Completed"></option>
+                    </datalist>
+                  </div>
+
+                  <div class="field">
+                    <label class="field-label" for="proj-year">Year / Term</label>
+                    <input
+                      id="proj-year"
+                      class="input mono"
+                      type="text"
+                      maxlength="20"
+                      placeholder="2026"
+                      value="2026"
+                    />
+                  </div>
+                </div>
+
+                <label class="checkbox-row">
+                  <input id="proj-featured" type="checkbox" />
+                  <span>Feature this project (spans full width in Bento Grid)</span>
+                </label>
+
+                <div class="form-actions">
+                  <button id="project-submit-btn" type="submit" class="btn btn-primary">
+                    Add Project
+                  </button>
+                  <button id="project-cancel-btn" type="button" class="btn btn-ghost" hidden>
+                    Cancel Edit
+                  </button>
+                </div>
+              </form>
             </div>
 
-            <form id="project-form" class="form-stack" novalidate>
-              <div id="project-form-error" class="form-error" role="alert" hidden></div>
+            <!-- Projects List -->
+            <div class="card">
+              <div class="panel-heading">
+                <h2 class="panel-title">Existing Projects</h2>
+                <span id="projects-list-count" class="panel-badge">—</span>
+              </div>
+
+              <div id="admin-projects-list" class="admin-list">
+                <div class="skeleton" style="height: 86px;"></div>
+                <div class="skeleton" style="height: 86px;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Skills Panel -->
+        <section id="panel-skills" class="admin-panel" role="tabpanel" aria-label="Manage skills" hidden>
+          <div class="admin-grid">
+            <!-- Add / Edit Skill Form -->
+            <div class="card">
+              <div class="panel-heading">
+                <h2 id="skill-form-heading" class="panel-title">Add Skill</h2>
+                <span id="skill-form-mode" class="panel-badge">POST /api/skills</span>
+              </div>
+
+              <form id="skill-form" class="form-stack" novalidate>
+                <div id="skill-form-error" class="form-error" role="alert" hidden></div>
+
+                <div class="field">
+                  <label class="field-label" for="skill-name">
+                    <span>Skill Name</span>
+                    <span class="field-required">*</span>
+                  </label>
+                  <input
+                    id="skill-name"
+                    class="input mono"
+                    type="text"
+                    maxlength="80"
+                    placeholder="e.g. Docker"
+                    required
+                  />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="skill-category">
+                    <span>Category</span>
+                    <span class="field-required">*</span>
+                  </label>
+                  <input
+                    id="skill-category"
+                    class="input"
+                    type="text"
+                    maxlength="50"
+                    list="category-options"
+                    placeholder="Languages"
+                    required
+                  />
+                  <datalist id="category-options">
+                    <option value="Languages"></option>
+                    <option value="Frontend"></option>
+                    <option value="Backend & APIs"></option>
+                    <option value="AI & Data"></option>
+                    <option value="Security"></option>
+                    <option value="Tools & DevOps"></option>
+                    <option value="Hardware & Design"></option>
+                  </datalist>
+                  <span class="field-hint">Choose an existing group or type a new category name.</span>
+                </div>
+
+                <div class="form-actions">
+                  <button id="skill-submit-btn" type="submit" class="btn btn-primary">
+                    Add Skill
+                  </button>
+                  <button id="skill-cancel-btn" type="button" class="btn btn-ghost" hidden>
+                    Cancel Edit
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Skills List -->
+            <div class="card">
+              <div class="panel-heading">
+                <h2 class="panel-title">Existing Skills</h2>
+                <span id="skills-list-count" class="panel-badge">—</span>
+              </div>
+
+              <div id="admin-skills-list">
+                <div class="skeleton" style="height: 44px; margin-bottom: 10px;"></div>
+                <div class="skeleton" style="height: 44px; margin-bottom: 10px;"></div>
+                <div class="skeleton" style="height: 44px;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Contact Requests Inbox Panel -->
+        <section id="panel-requests" class="admin-panel" role="tabpanel" aria-label="Incoming contact requests" hidden>
+          <div class="card">
+            <div class="panel-heading">
+              <h2 class="panel-title">Incoming Contact Requests</h2>
+              <span id="requests-list-count" class="panel-badge">GET /api/contact</span>
+            </div>
+
+            <div id="admin-requests-list" class="admin-list">
+              <div class="card state-card">
+                <p>No contact requests yet.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Profile & Socials Panel -->
+        <section id="panel-profile" class="admin-panel" role="tabpanel" aria-label="Manage profile and socials" hidden>
+          <div class="card admin-panel-single">
+            <div class="panel-heading">
+              <h2 class="panel-title">Profile &amp; Social Links</h2>
+              <span class="panel-badge">PUT /api/profile</span>
+            </div>
+
+            <form id="profile-form" class="form-stack" novalidate>
+              <div id="profile-form-error" class="form-error" role="alert" hidden></div>
+
+              <div class="form-row-2">
+                <div class="field">
+                  <label class="field-label" for="prof-name">
+                    <span>Full Name</span>
+                    <span class="field-required">*</span>
+                  </label>
+                  <input id="prof-name" class="input" type="text" maxlength="100" required />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="prof-location">Location</label>
+                  <input id="prof-location" class="input" type="text" maxlength="100" placeholder="Bengaluru, India" />
+                </div>
+              </div>
 
               <div class="field">
-                <label class="field-label" for="proj-title">
-                  <span>Title</span>
+                <label class="field-label" for="prof-title">
+                  <span>Headline / Title</span>
                   <span class="field-required">*</span>
                 </label>
-                <input
-                  id="proj-title"
-                  class="input"
-                  type="text"
-                  maxlength="120"
-                  placeholder="e.g. Smart Traffic Signal Controller"
-                  required
-                />
+                <input id="prof-title" class="input" type="text" maxlength="160" required />
               </div>
 
               <div class="field">
-                <label class="field-label" for="proj-description">
-                  <span>Description</span>
+                <label class="field-label" for="prof-bio">
+                  <span>Bio</span>
                   <span class="field-required">*</span>
                 </label>
-                <textarea
-                  id="proj-description"
-                  class="textarea"
-                  maxlength="800"
-                  placeholder="What does this project do and how was it built?"
-                  required
-                ></textarea>
+                <textarea id="prof-bio" class="textarea" maxlength="600" required></textarea>
               </div>
 
               <div class="field">
-                <label class="field-label" for="proj-tags">
-                  <span>Tech Tags</span>
-                  <span class="mono">comma-separated</span>
-                </label>
-                <input
-                  id="proj-tags"
-                  class="input mono"
-                  type="text"
-                  placeholder="Python, FastAPI, Streamlit"
-                />
+                <label class="field-label" for="prof-availability">Status Badge Text</label>
+                <input id="prof-availability" class="input mono" type="text" maxlength="120" />
               </div>
 
               <div class="field">
-                <label class="field-label" for="proj-link">
-                  <span>Live / Repo URL</span>
-                  <span class="mono">optional</span>
-                </label>
-                <input
-                  id="proj-link"
-                  class="input mono"
-                  type="url"
-                  maxlength="400"
-                  placeholder="https://..."
-                />
+                <label class="field-label" for="prof-github">GitHub URL</label>
+                <input id="prof-github" class="input mono" type="url" maxlength="300" placeholder="https://github.com/..." />
               </div>
 
               <div class="form-row-2">
                 <div class="field">
-                  <label class="field-label" for="proj-status">Status</label>
+                  <label class="field-label" for="prof-linkedin">LinkedIn URL</label>
                   <input
-                    id="proj-status"
-                    class="input"
-                    type="text"
-                    maxlength="40"
-                    list="status-options"
-                    placeholder="Completed"
-                    value="Completed"
+                    id="prof-linkedin"
+                    class="input mono"
+                    type="url"
+                    maxlength="300"
+                    placeholder="https://linkedin.com/in/..."
                   />
-                  <datalist id="status-options">
-                    <option value="Deployed"></option>
-                    <option value="Prototype"></option>
-                    <option value="Report"></option>
-                    <option value="In Progress"></option>
-                    <option value="Completed"></option>
-                  </datalist>
                 </div>
 
                 <div class="field">
-                  <label class="field-label" for="proj-year">Year / Term</label>
+                  <label class="field-label" for="prof-email">Contact Email</label>
                   <input
-                    id="proj-year"
+                    id="prof-email"
                     class="input mono"
-                    type="text"
-                    maxlength="20"
-                    placeholder="2026"
-                    value="2026"
+                    type="email"
+                    maxlength="200"
+                    placeholder="you@example.com"
                   />
                 </div>
               </div>
 
-              <label class="checkbox-row">
-                <input id="proj-featured" type="checkbox" />
-                <span>Feature this project (spans full width in Bento Grid)</span>
-              </label>
-
               <div class="form-actions">
-                <button id="project-submit-btn" type="submit" class="btn btn-primary">
-                  Add Project
-                </button>
-                <button id="project-cancel-btn" type="button" class="btn btn-ghost" hidden>
-                  Cancel Edit
+                <button id="profile-submit-btn" type="submit" class="btn btn-primary">
+                  Save Profile
                 </button>
               </div>
             </form>
           </div>
+        </section>
 
-          <!-- Projects List -->
-          <div class="card">
-            <div class="panel-heading">
-              <h2 class="panel-title">Existing Projects</h2>
-              <span id="projects-list-count" class="panel-badge">—</span>
-            </div>
-
-            <div id="admin-projects-list" class="admin-list">
-              <div class="skeleton" style="height: 86px;"></div>
-              <div class="skeleton" style="height: 86px;"></div>
-            </div>
-          </div>
+        <div class="inline-note">
+          <span class="inline-note-label">NOTE</span>
+          <span>
+            Changes apply immediately to both <code>/</code> and <code>/admin</code> because both pages share the same
+            in-memory Python store. Restarting the server resets all data and session tokens.
+          </span>
         </div>
-      </section>
-
-      <!-- Skills Panel -->
-      <section id="panel-skills" class="admin-panel" role="tabpanel" aria-label="Manage skills" hidden>
-        <div class="admin-grid">
-          <!-- Add / Edit Skill Form -->
-          <div class="card">
-            <div class="panel-heading">
-              <h2 id="skill-form-heading" class="panel-title">Add Skill</h2>
-              <span id="skill-form-mode" class="panel-badge">POST /api/skills</span>
-            </div>
-
-            <form id="skill-form" class="form-stack" novalidate>
-              <div id="skill-form-error" class="form-error" role="alert" hidden></div>
-
-              <div class="field">
-                <label class="field-label" for="skill-name">
-                  <span>Skill Name</span>
-                  <span class="field-required">*</span>
-                </label>
-                <input
-                  id="skill-name"
-                  class="input mono"
-                  type="text"
-                  maxlength="80"
-                  placeholder="e.g. Docker"
-                  required
-                />
-              </div>
-
-              <div class="field">
-                <label class="field-label" for="skill-category">
-                  <span>Category</span>
-                  <span class="field-required">*</span>
-                </label>
-                <input
-                  id="skill-category"
-                  class="input"
-                  type="text"
-                  maxlength="50"
-                  list="category-options"
-                  placeholder="Languages"
-                  required
-                />
-                <datalist id="category-options">
-                  <option value="Languages"></option>
-                  <option value="Web & Backend"></option>
-                  <option value="Tools"></option>
-                  <option value="Hardware & 3D"></option>
-                </datalist>
-                <span class="field-hint">Choose an existing group or type a new category name.</span>
-              </div>
-
-              <div class="form-actions">
-                <button id="skill-submit-btn" type="submit" class="btn btn-primary">
-                  Add Skill
-                </button>
-                <button id="skill-cancel-btn" type="button" class="btn btn-ghost" hidden>
-                  Cancel Edit
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <!-- Skills List -->
-          <div class="card">
-            <div class="panel-heading">
-              <h2 class="panel-title">Existing Skills</h2>
-              <span id="skills-list-count" class="panel-badge">—</span>
-            </div>
-
-            <div id="admin-skills-list">
-              <div class="skeleton" style="height: 44px; margin-bottom: 10px;"></div>
-              <div class="skeleton" style="height: 44px; margin-bottom: 10px;"></div>
-              <div class="skeleton" style="height: 44px;"></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Profile & Socials Panel -->
-      <section id="panel-profile" class="admin-panel" role="tabpanel" aria-label="Manage profile and socials" hidden>
-        <div class="card admin-panel-single">
-          <div class="panel-heading">
-            <h2 class="panel-title">Profile &amp; Social Links</h2>
-            <span class="panel-badge">PUT /api/profile</span>
-          </div>
-
-          <form id="profile-form" class="form-stack" novalidate>
-            <div id="profile-form-error" class="form-error" role="alert" hidden></div>
-
-            <div class="form-row-2">
-              <div class="field">
-                <label class="field-label" for="prof-name">
-                  <span>Full Name</span>
-                  <span class="field-required">*</span>
-                </label>
-                <input id="prof-name" class="input" type="text" maxlength="100" required />
-              </div>
-
-              <div class="field">
-                <label class="field-label" for="prof-location">Location</label>
-                <input id="prof-location" class="input" type="text" maxlength="100" placeholder="Bengaluru, India" />
-              </div>
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="prof-title">
-                <span>Headline / Title</span>
-                <span class="field-required">*</span>
-              </label>
-              <input id="prof-title" class="input" type="text" maxlength="160" required />
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="prof-bio">
-                <span>Bio</span>
-                <span class="field-required">*</span>
-              </label>
-              <textarea id="prof-bio" class="textarea" maxlength="600" required></textarea>
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="prof-availability">Status Badge Text</label>
-              <input id="prof-availability" class="input mono" type="text" maxlength="120" />
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="prof-github">GitHub URL</label>
-              <input id="prof-github" class="input mono" type="url" maxlength="300" placeholder="https://github.com/..." />
-            </div>
-
-            <div class="form-row-2">
-              <div class="field">
-                <label class="field-label" for="prof-linkedin">LinkedIn URL</label>
-                <input
-                  id="prof-linkedin"
-                  class="input mono"
-                  type="url"
-                  maxlength="300"
-                  placeholder="https://linkedin.com/in/..."
-                />
-              </div>
-
-              <div class="field">
-                <label class="field-label" for="prof-email">Contact Email</label>
-                <input
-                  id="prof-email"
-                  class="input mono"
-                  type="email"
-                  maxlength="200"
-                  placeholder="you@example.com"
-                />
-              </div>
-            </div>
-
-            <div class="form-actions">
-              <button id="profile-submit-btn" type="submit" class="btn btn-primary">
-                Save Profile
-              </button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      <div class="inline-note">
-        <span class="inline-note-label">NOTE</span>
-        <span>
-          Changes apply immediately to both <code>/</code> and <code>/admin</code> because both pages share the same
-          in-memory Python store. Restarting the server resets all data to the default pre-filled portfolio.
-        </span>
       </div>
     </div>
   </main>
@@ -400,6 +480,7 @@
     </div>
   </footer>
 
+  <script src="/static/theme.js"></script>
   <script src="/static/background.js"></script>
   <script src="/static/admin.js"></script>
 </body>
